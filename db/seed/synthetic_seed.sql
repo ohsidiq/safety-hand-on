@@ -220,6 +220,12 @@ begin
                                                         else (31 + floor(random() * 200))::int end) as ed
                       where w.id is not null) x
   where w.organization_id = v_org and w.site_id = (select id from site where organization_id = v_org and code = 'SITE-1');
+  -- lima record pertama (UNFIT, pembatasan, kondisi) dibuat masih berlaku agar uji tidak bergantung pada acak
+  with ranked as (
+    select m.id, row_number() over (order by m.worker_id) as rn from medical_record m where m.organization_id = v_org
+  )
+  update medical_record m set examination_date = current_date - 30, expiry_date = current_date + 335
+  from ranked r where r.id = m.id and r.rn <= 5;
   with ranked as (
     select m.id, row_number() over (order by m.worker_id) as rn, count(*) over () as n from medical_record m where m.organization_id = v_org
   )
