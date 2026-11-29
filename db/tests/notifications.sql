@@ -29,7 +29,8 @@ begin
   -- tipe aktif wajib punya template (FR-PLT02-016). Critical tidak dapat dinonaktifkan
   if (select count(*) from notification_type) <> 24 then raise exception 'N1 GAGAL: katalog bukan 24 tipe'; end if;
   if (select array_agg(code order by code) from notification_type where is_active) <> array['AUTHORIZATION_EXPIRY',
-       'COMPETENCY_EXPIRY', 'MEDICAL_EXPIRY', 'SIMPER_EXPIRY', 'SYSTEM_ALERT', 'VERIFICATION_APPROVED', 'VERIFICATION_REJECTED'] then
+       'COMPETENCY_EXPIRY', 'MEDICAL_EXPIRY', 'READINESS_CONDITIONAL', 'READINESS_NOT_READY', 'READINESS_READY', 'SIMPER_EXPIRY',
+       'SYSTEM_ALERT', 'VERIFICATION_APPROVED', 'VERIFICATION_REJECTED'] then
     raise exception 'N1 GAGAL: tipe aktif tidak sesuai';
   end if;
   if exists (select 1 from notification_type t where t.is_active
@@ -79,7 +80,7 @@ begin
 
   -- N4 tipe tidak aktif: peristiwa selesai tanpa membuat notifikasi
   insert into notification_event (organization_id, notification_type, recipient_user_ids, dedup_key)
-  values (org_a, 'READINESS_NOT_READY', array[u_spv_a], 'uji-n4') returning id into v_ev;
+  values (org_a, 'INSPECTION_OVERDUE', array[u_spv_a], 'uji-n4') returning id into v_ev;
   -- N5 penerima nonaktif dan N6 penerima organisasi lain tidak menerima (BR-PLT02-003)
   update user_profile set status = 'DEACTIVATED' where id = u_med_a;
   insert into notification_event (organization_id, notification_type, variant, recipient_user_ids, payload, dedup_key)

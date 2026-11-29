@@ -206,13 +206,18 @@ begin
      or exists (select 1 from medical_restriction where medical_record_id = rec and status = 'ACTIVE') then
     raise exception 'M7 GAGAL: perubahan data inti tidak mengembalikan ke PENDING';
   end if;
+  -- pekerja tim mungkin punya MCU terverifikasi lain dengan pembatasan (seed); bila ada, M7 tidak dapat dibedakan
+  reset role;
+  select count(*) into n from medical_record where worker_id = w_team and id <> rec and verification_status = 'VERIFIED'
+     and fitness_status = 'FIT_WITH_RESTRICTION' and expiry_date >= current_date;
+  set local role app_authenticated;
   perform set_config('app.user_id', u_spv::text, true);
   if (select fitness_status from app.medical_status(w_team)) is distinct from
      (select fitness_status from medical_record where worker_id = w_team and verification_status = 'VERIFIED' and id <> rec
       order by examination_date desc limit 1) then
     null; -- status kembali ke record terverifikasi sebelumnya (bila ada); dicek lewat validity di bawah
   end if;
-  if (select validity_status from app.medical_status(w_team)) = 'VALID'
+  if n = 0 and (select validity_status from app.medical_status(w_team)) = 'VALID'
      and (select fitness_status from app.medical_status(w_team)) = 'FIT_WITH_RESTRICTION' then
     raise exception 'M7 GAGAL: status masih memakai penetapan yang dikosongkan';
   end if;
