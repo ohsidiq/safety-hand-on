@@ -4,7 +4,7 @@
 do $test$
 declare
   org_a uuid; site_a uuid; site_self uuid; u_hseo uuid; u_mgr uuid; u_mo uuid; u_doc uuid; u_spv uuid; u_wrk uuid;
-  w_self uuid; w_other uuid; today date; cmp uuid; atype uuid; t_mcu uuid;
+  w_self uuid; w_other uuid; today date; today_self date; cmp uuid; atype uuid; t_mcu uuid;
   wc30 uuid; wc7 uuid; wcx uuid; wc_renew uuid; wa uuid; mcu uuid; v_pending uuid;
   n bigint; r record; checks int := 0;
 begin
@@ -19,6 +19,9 @@ begin
   select id, site_id into w_self, site_self from worker where user_id = u_wrk;
   select id into w_other from worker where site_id = site_a and user_id is null and worker_status = 'ACTIVE' order by id limit 1;
   today := app.site_today(site_a);
+  -- data milik pekerja1 memakai tanggal Site pekerja itu sendiri: Site seed berbeda zona waktu (Makassar vs Jakarta),
+  -- sehingga sekitar pukul 16:00-17:00 UTC tanggal kedua Site berbeda satu hari
+  today_self := app.site_today(site_self);
   insert into competency (organization_id, name, code) values (org_a, 'Uji Kerja Panas', 'UJI-PANAS') returning id into cmp;
   insert into authorization_type (organization_id, name, code) values (org_a, 'Uji Otorisasi', 'UJI-OTO') returning id into atype;
   select id into t_mcu from medical_exam_type where organization_id = org_a and code = 'MCU-PERIODIC';
@@ -31,7 +34,7 @@ begin
   -- data: kompetensi H-30 (pekerja dengan akun), H-7, kedaluwarsa kemarin; satu yang sudah diperbarui; otorisasi H-14
   insert into worker_competency (organization_id, site_id, worker_id, competency_id, valid_from, valid_until, created_by,
                                  verification_status, verified_by, verified_at)
-  values (org_a, site_self, w_self, cmp, today - 300, today + 30, u_hseo, 'VERIFIED', u_mgr, now()) returning id into wc30;
+  values (org_a, site_self, w_self, cmp, today_self - 300, today_self + 30, u_hseo, 'VERIFIED', u_mgr, now()) returning id into wc30;
   insert into worker_competency (organization_id, site_id, worker_id, competency_id, valid_from, valid_until, created_by,
                                  verification_status, verified_by, verified_at)
   values (org_a, site_a, w_other, cmp, today - 300, today + 7, u_hseo, 'VERIFIED', u_mgr, now()) returning id into wc7;
@@ -53,11 +56,11 @@ begin
     from worker_competency where id = wc_renew;
   insert into worker_authorization (organization_id, site_id, worker_id, authorization_type_id, valid_from, valid_until,
                                     created_by, verification_status, verified_by, verified_at)
-  values (org_a, site_self, w_self, atype, today - 100, today + 14, u_hseo, 'VERIFIED', u_mgr, now()) returning id into wa;
+  values (org_a, site_self, w_self, atype, today_self - 100, today_self + 14, u_hseo, 'VERIFIED', u_mgr, now()) returning id into wa;
   -- MCU terbaru pekerja sendiri berakhir besok (H-1 khusus Medical)
   insert into medical_record (organization_id, site_id, worker_id, exam_type_id, examination_date, expiry_date, created_by,
                               verification_status, fitness_status, verified_by, verified_at)
-  values (org_a, site_self, w_self, t_mcu, today, today + 1, u_hseo, 'VERIFIED', 'FIT', u_doc, now()) returning id into mcu;
+  values (org_a, site_self, w_self, t_mcu, today_self, today_self + 1, u_hseo, 'VERIFIED', 'FIT', u_doc, now()) returning id into mcu;
 
   -- E1 menjalankan pengingat (app_worker): peristiwa sesuai hari pengingat
   set local role app_worker;
@@ -126,7 +129,7 @@ begin
   -- E4 tindak lanjut Fit to Work dengan kondisi: hari jatuh tempo ke pekerja, Medical Officer, Dokter (bukan HSE Officer)
   update medical_record set verification_status = 'PENDING', fitness_status = null, verified_by = null, verified_at = null where id = mcu;
   update medical_record set verification_status = 'VERIFIED', fitness_status = 'FIT_WITH_CONDITION', verified_by = u_doc,
-         verified_at = now(), follow_up_note = 'Kontrol ulang sintetis', follow_up_due = today, expiry_date = today + 300
+         verified_at = now(), follow_up_note = 'Kontrol ulang sintetis', follow_up_due = today_self, expiry_date = today_self + 300
    where id = mcu;
   set local role app_worker;
   perform app.expiry_reminders_enqueue();
@@ -144,7 +147,7 @@ begin
 
   -- E5 hasil verifikasi: pengajuan pekerja diverifikasi/ditolak -> pekerja dan pengaju; penolakan tanpa alasan
   insert into worker_competency (organization_id, site_id, worker_id, competency_id, valid_from, valid_until, created_by)
-  values (org_a, site_self, w_self, cmp, today, today + 365, u_hseo) returning id into v_pending;
+  values (org_a, site_self, w_self, cmp, today_self, today_self + 365, u_hseo) returning id into v_pending;
   update worker_competency set verification_status = 'REJECTED', verified_by = u_mgr, verified_at = now(),
          rejection_reason = 'Sertifikat buram rahasia' where id = v_pending;
   select * into r from notification_event where entity_id = v_pending and notification_type = 'VERIFICATION_REJECTED' and variant = 'SELF';
