@@ -64,6 +64,9 @@ pnpm dev:worker              # worker outbox
   ke produksi tanpa persetujuan pemilik.
 - **GitHub:** `ohsidiq/safety-hand-on`. Jangan push langsung ke `main`; satu branch per pekerjaan.
 - **Dokumentasi pustaka:** pakai Context7 (`.mcp.json`) untuk Next.js, React, Hono, Zod, Supabase, Expo.
+- **Obsidian:** konektor `obsidian` (`.mcp.json`, hanya baca) lewat plugin Local REST API; butuh aplikasi Obsidian
+  terbuka. API key hanya di variabel lingkungan Windows `OBSIDIAN_API_KEY`, tidak pernah di file proyek atau chat.
+  Mengubah catatan vault tetap lewat file biasa dengan izin pemilik.
 - **Cek tampilan:** buka preview dengan Chrome DevTools MCP dan ambil screenshot untuk pemilik.
 - **Skill utama:** `safety-on-hand-build` (membangun fitur proyek ini), `superpowers:brainstorming` (merancang),
   `superpowers:writing-plans` (rencana), `superpowers:test-driven-development` (uji dulu), `/code-review` (cek kode).
