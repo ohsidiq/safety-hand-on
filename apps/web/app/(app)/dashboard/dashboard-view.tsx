@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { type AuditEvent, apiGet, type DashboardSummary, fetchAuditPage } from "@/lib/api";
 import { ACTION_LABEL, ROLE_LABEL, SCOPE_LABEL } from "@/lib/nav";
+import { formatRate, type ReadinessSummary } from "@/lib/readiness";
 import { useMe, useSession } from "@/lib/session";
 import { formatTime } from "../time";
+import { ReadinessSection } from "../workers/[id]/readiness-section";
 
 /**
  * Beranda sesuai peran (PB-020, UIUX-002 §5). Fase P0:
@@ -20,6 +22,8 @@ export function DashboardView() {
   const has = (p: string) => me.permissions.includes(p);
   const [summary, setSummary] = useState<DashboardSummary | null | "error">(null);
   const [recent, setRecent] = useState<AuditEvent[] | null | "error">(null);
+  const [wrr, setWrr] = useState<ReadinessSummary | null | "error">(null);
+  const readsReadiness = has("readiness.read") || (me.limited_permissions ?? []).includes("readiness.read");
 
   useEffect(() => {
     let active = true;
@@ -29,6 +33,10 @@ export function DashboardView() {
       if (me.permissions.includes("dashboard.view")) {
         const r = await apiGet<DashboardSummary>("/dashboard/summary", token);
         if (active) setSummary(r.ok ? r.data : "error");
+      }
+      if (me.permissions.includes("readiness.read") || (me.limited_permissions ?? []).includes("readiness.read")) {
+        const r = await apiGet<ReadinessSummary>("/readiness/summary?group_by=site", token);
+        if (active) setWrr(r.ok ? r.data : "error");
       }
       if (me.permissions.includes("audit.view")) {
         const to = new Date();
@@ -40,7 +48,7 @@ export function DashboardView() {
     return () => {
       active = false;
     };
-  }, [getToken, me.permissions]);
+  }, [getToken, me.permissions, me.limited_permissions]);
 
   const firstName = me.full_name?.split(" ")[0] ?? "";
   const admin = summary && summary !== "error" ? summary.administration : undefined;
@@ -54,6 +62,17 @@ export function DashboardView() {
           .map((r) => `${ROLE_LABEL[r.role_code] ?? r.role_code} (${SCOPE_LABEL[r.scope_type] ?? r.scope_type})`)
           .join(" · ") || "Belum ada peran aktif"}
       </p>
+
+      {readsReadiness ? <WrrSection data={wrr} canList={has("readiness.read")} /> : null}
+
+      {!readsReadiness && me.worker_id && (me.self_permissions ?? []).includes("readiness.read") ? (
+        <>
+          <ReadinessSection workerId={me.worker_id} canEvaluate={false} />
+          <p>
+            <Link href="/profile">Tampilkan QR Safety Passport</Link>
+          </p>
+        </>
+      ) : null}
 
       {has("user.manage") ? (
         <section className="card" aria-labelledby="adm">
@@ -109,24 +128,85 @@ export function DashboardView() {
         </section>
       ) : null}
 
-      {!has("user.manage") && !has("audit.view") ? (
+      {!has("user.manage") && !has("audit.view") && !readsReadiness && !(me.self_permissions ?? []).includes("readiness.read") ? (
         <section className="card">
           <h2>Ringkasan</h2>
-          <p className="muted">
-            {me.worker_id
-              ? "Dashboard pribadi (status kesiapan, syarat, dan Safety Passport) tersedia setelah modul Kesiapan dirilis (P1)."
-              : "Dashboard operasional (kesiapan tim, syarat yang akan berakhir, antrean verifikasi) tersedia setelah modul Kesiapan dirilis (P1)."}
-          </p>
+          <p className="muted">Belum ada ringkasan untuk peran Anda.</p>
         </section>
       ) : null}
     </>
   );
 }
 
-function Kpi({ label, value, tone }: { label: string; value: number; tone?: "warning" }) {
+/** Dashboard WRR (PB-020, API-012 bagian 4): WRR = Siap / pekerja aktif (B-03); Tidak siap hanya status NOT_READY. */
+function WrrSection({ data, canList }: { data: ReadinessSummary | null | "error"; canList: boolean }) {
+  return (
+    <section className="card" aria-labelledby="wrr">
+      <h2 id="wrr">Kesiapan pekerja</h2>
+      {data === "error" ? (
+        <p role="alert">Ringkasan kesiapan tidak dapat dimuat.</p>
+      ) : data === null ? (
+        <p role="status">Memuat…</p>
+      ) : (
+        <>
+          <div className="kpis">
+            <Kpi label="Worker Ready Rate" value={formatRate(data.totals.worker_ready_rate)} />
+            <Kpi label="Pekerja aktif" value={data.totals.active_workers} />
+            <Kpi label="Siap" value={data.totals.ready} />
+            <Kpi
+              label="Siap bersyarat"
+              value={data.totals.conditional}
+              tone={data.totals.conditional > 0 ? "warning" : undefined}
+            />
+            <Kpi label="Tidak siap" value={data.totals.not_ready} tone={data.totals.not_ready > 0 ? "warning" : undefined} />
+            <Kpi label="Syarat berakhir ≤ 30 hari" value={data.totals.expiring_30_days} />
+          </div>
+          {data.totals.not_evaluated > 0 ? (
+            <p className="muted small-text">{data.totals.not_evaluated} pekerja belum dinilai (diproses otomatis).</p>
+          ) : null}
+          {data.groups.length > 1 ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Site</th>
+                    <th scope="col">Pekerja</th>
+                    <th scope="col">WRR</th>
+                    <th scope="col">Siap bersyarat</th>
+                    <th scope="col">Tidak siap</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.groups.map((g) => (
+                    <tr key={g.id ?? "tanpa"}>
+                      <td>{g.name ?? "Tanpa Site"}</td>
+                      <td>{g.active_workers}</td>
+                      <td>{formatRate(g.worker_ready_rate)}</td>
+                      <td>{g.conditional}</td>
+                      <td>{g.not_ready}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          <p className="muted small-text">Data per {formatTime(data.as_of)}</p>
+          {canList ? (
+            <p>
+              <Link href="/readiness?status=NOT_READY">Lihat pekerja Tidak siap</Link> ·{" "}
+              <Link href="/readiness">Semua pekerja</Link>
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Kpi({ label, value, tone }: { label: string; value: number | string; tone?: "warning" }) {
   return (
     <div className={`kpi${tone ? ` kpi-${tone}` : ""}`}>
-      <span className="kpi-value">{value.toLocaleString("id-ID")}</span>
+      <span className="kpi-value">{typeof value === "number" ? value.toLocaleString("id-ID") : value}</span>
       <span className="kpi-label">{label}</span>
     </div>
   );

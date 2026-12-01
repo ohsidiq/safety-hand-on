@@ -839,3 +839,22 @@ describe("keterangan hasil pindai QR (permintaan pemilik)", () => {
     ]);
   });
 });
+
+describe("Dashboard WRR (M4.4b)", () => {
+  it("format persentase dan keterangan baris daftar tanpa detail medis", async () => {
+    const { formatRate, failingText } = await import("../lib/readiness");
+    expect(formatRate(86.4)).toBe("86,4%");
+    expect(formatRate(null)).toBe("-");
+    expect(failingText({ status: "NOT_READY", reason_code: "PROFILE_NOT_SET", failing_item_types: [] })).toMatch(/daftar syarat/);
+    expect(failingText({ status: "NOT_READY", reason_code: null, failing_item_types: ["COMPETENCY", "MEDICAL"] })).toBe(
+      "Belum terpenuhi: Kompetensi, Medical",
+    );
+    expect(failingText({ status: "CONDITIONAL", reason_code: null, failing_item_types: [] })).toMatch(/segera berakhir/);
+  });
+
+  it("menu Kesiapan Pekerja untuk pembaca kesiapan penuh/tim", async () => {
+    const { canSee } = await import("../lib/nav");
+    expect(canSee(["readiness.read"], "/readiness")).toBe(true);
+    expect(canSee(["worker.read"], "/readiness")).toBe(false);
+  });
+});

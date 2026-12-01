@@ -18,6 +18,7 @@ import { registerNotifications } from "./notifications.js";
 import { registerOrgStructure } from "./org-structure.js";
 import { registerPassport } from "./passport.js";
 import { registerReadiness } from "./readiness.js";
+import { registerReadinessAnalytics } from "./readiness-analytics.js";
 import { EXPECTED_SCHEMA, schemaState } from "./schema-version.js";
 import { registerSimpers } from "./simpers.js";
 import { type PushSender, registerSpikePush } from "./spike-push.js";
@@ -185,6 +186,7 @@ export function createApp(deps: AppDeps = {}) {
   registerSimpers(v1, deps);
   registerMedical(v1, deps);
   registerMedicalClearance(v1, deps);
+  registerReadinessAnalytics(v1, deps);
   registerReadiness(v1, deps);
   registerPassport(v1, deps);
   registerOrgStructure(v1, deps);
