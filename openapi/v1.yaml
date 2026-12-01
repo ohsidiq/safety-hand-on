@@ -1926,6 +1926,174 @@ components:
         reason:
           type: string
           maxLength: 300
+    ReadinessSummary:
+      type: object
+      properties:
+        as_of:
+          type: string
+        totals:
+          type: object
+          properties:
+            active_workers:
+              type: number
+            evaluated:
+              type: number
+            not_evaluated:
+              type: number
+            ready:
+              type: number
+            conditional:
+              type: number
+            not_ready:
+              type: number
+            worker_ready_rate:
+              type:
+                - number
+                - "null"
+              description: Persen, ready / pekerja aktif (B-03); null bila 0 pekerja
+            conditional_rate:
+              type:
+                - number
+                - "null"
+            not_ready_rate:
+              type:
+                - number
+                - "null"
+            expiring_30_days:
+              type: number
+              description: Syarat wajib yang berakhir dalam 30 hari
+          required:
+            - active_workers
+            - evaluated
+            - not_evaluated
+            - ready
+            - conditional
+            - not_ready
+            - worker_ready_rate
+            - conditional_rate
+            - not_ready_rate
+            - expiring_30_days
+        group_by:
+          type: string
+          enum:
+            - none
+            - site
+            - job_position
+            - department
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              active_workers:
+                type: number
+              evaluated:
+                type: number
+              not_evaluated:
+                type: number
+              ready:
+                type: number
+              conditional:
+                type: number
+              not_ready:
+                type: number
+              worker_ready_rate:
+                type:
+                  - number
+                  - "null"
+                description: Persen, ready / pekerja aktif (B-03); null bila 0 pekerja
+              conditional_rate:
+                type:
+                  - number
+                  - "null"
+              not_ready_rate:
+                type:
+                  - number
+                  - "null"
+              expiring_30_days:
+                type: number
+                description: Syarat wajib yang berakhir dalam 30 hari
+              id:
+                type:
+                  - string
+                  - "null"
+                format: uuid
+              name:
+                type:
+                  - string
+                  - "null"
+            required:
+              - active_workers
+              - evaluated
+              - not_evaluated
+              - ready
+              - conditional
+              - not_ready
+              - worker_ready_rate
+              - conditional_rate
+              - not_ready_rate
+              - expiring_30_days
+              - id
+              - name
+      required:
+        - as_of
+        - totals
+        - group_by
+        - groups
+    ReadinessListRow:
+      type: object
+      properties:
+        worker_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        sho_id:
+          type:
+            - string
+            - "null"
+        job_position:
+          type:
+            - string
+            - "null"
+        site:
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+          enum:
+            - READY
+            - CONDITIONAL
+            - NOT_READY
+        score:
+          type: number
+        reason_code:
+          type:
+            - string
+            - "null"
+        evaluated_at:
+          type: string
+        failing_item_types:
+          type: array
+          items:
+            type: string
+            enum:
+              - COMPETENCY
+              - MEDICAL
+              - AUTHORIZATION
+              - SIMPER
+      required:
+        - worker_id
+        - full_name
+        - sho_id
+        - job_position
+        - site
+        - status
+        - score
+        - reason_code
+        - evaluated_at
+        - failing_item_types
     WorkerReadiness:
       type: object
       properties:
@@ -9014,6 +9182,157 @@ paths:
         "422":
           description: VALIDATION_ERROR, CHECKLIST_INCOMPLETE, MCU_NOT_VALID,
             RESTRICTION_CONFLICT, REASON_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/readiness/summary:
+    get:
+      tags:
+        - Readiness
+      summary: "Ringkasan WRR dalam scope pemanggil (Executive: agregat tanpa nama)"
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: site_id
+          in: query
+        - schema:
+            type: string
+            enum:
+              - none
+              - site
+              - job_position
+              - department
+            default: none
+          required: false
+          name: group_by
+          in: query
+      responses:
+        "200":
+          description: Ringkasan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/ReadinessSummary"
+                  request_id:
+                    type: string
+                required:
+                  - success
+                  - data
+                  - request_id
+        "401":
+          description: UNAUTHORIZED atau TOKEN_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: FORBIDDEN, SCOPE_DENIED atau ACCOUNT_DEACTIVATED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+  /api/v1/readiness:
+    get:
+      tags:
+        - Readiness
+      summary: Daftar kesiapan pekerja dalam scope (untuk tindak lanjut), tanpa detail
+        medis
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - READY
+              - CONDITIONAL
+              - NOT_READY
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: site_id
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: job_position_id
+          in: query
+        - schema:
+            type: string
+            maxLength: 100
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 200
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Daftar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ReadinessListRow"
+                  pagination:
+                    type: object
+                    properties:
+                      limit:
+                        type: number
+                      next_cursor:
+                        type:
+                          - string
+                          - "null"
+                      has_more:
+                        type: boolean
+                    required:
+                      - limit
+                      - next_cursor
+                      - has_more
+                  request_id:
+                    type: string
+                required:
+                  - success
+                  - data
+                  - pagination
+                  - request_id
+        "401":
+          description: UNAUTHORIZED atau TOKEN_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: FORBIDDEN, SCOPE_DENIED atau ACCOUNT_DEACTIVATED
           content:
             application/json:
               schema:

@@ -34,6 +34,15 @@ export const NAV: NavItem[] = [
     phase: "P1",
     built: true,
   },
+  // M4.4b (API-014 bagian 4): daftar tindak lanjut kesiapan dalam scope
+  {
+    href: "/readiness",
+    label: "Kesiapan Pekerja",
+    domain: "Readiness",
+    anyOf: ["readiness.read"],
+    phase: "P1",
+    built: true,
+  },
   // M4.3 (API-014 bagian 7): pemindai QR Safety Passport untuk peran yang membaca kesiapan pekerja lain
   {
     href: "/passport/scan",

@@ -236,3 +236,51 @@ export function readinessErrorMessage(e: ApiError): string {
       return "Permintaan gagal. Coba lagi.";
   }
 }
+
+export interface ReadinessCounts {
+  active_workers: number;
+  evaluated: number;
+  not_evaluated: number;
+  ready: number;
+  conditional: number;
+  not_ready: number;
+  worker_ready_rate: number | null;
+  conditional_rate: number | null;
+  not_ready_rate: number | null;
+  expiring_30_days: number;
+}
+
+export interface ReadinessSummary {
+  as_of: string;
+  totals: ReadinessCounts;
+  group_by: "none" | "site" | "job_position" | "department";
+  groups: (ReadinessCounts & { id: string | null; name: string | null })[];
+}
+
+export interface ReadinessListRow {
+  worker_id: string;
+  full_name: string;
+  sho_id: string | null;
+  job_position: string | null;
+  site: string | null;
+  status: ReadinessStatus;
+  score: number;
+  reason_code: string | null;
+  evaluated_at: string;
+  failing_item_types: ItemType[];
+}
+
+/** Persentase untuk tampilan ("86,4%"); null -> "-". */
+export function formatRate(rate: number | null): string {
+  return rate === null ? "-" : `${rate.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
+}
+
+/** Ringkasan alasan satu baris daftar tanpa detail medis. */
+export function failingText(r: Pick<ReadinessListRow, "status" | "reason_code" | "failing_item_types">): string {
+  if (r.reason_code === "PROFILE_NOT_SET") return "Jabatan belum memiliki daftar syarat";
+  if (r.reason_code === "WORKER_INACTIVE") return "Pekerja tidak aktif";
+  if (r.failing_item_types.length > 0)
+    return `Belum terpenuhi: ${r.failing_item_types.map((t) => ITEM_TYPE_LABEL[t]).join(", ")}`;
+  if (r.status === "CONDITIONAL") return "Ada syarat segera berakhir atau dengan pembatasan";
+  return "-";
+}
